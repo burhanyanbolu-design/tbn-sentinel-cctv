@@ -1,0 +1,21 @@
+# Secrets — NEVER commit
+*.pem
+data/tbn_signing_key.pem
+data/tbn_signing_public.pem
+data/cctv_pass.txt
+.env
+*.key
+
+# Evidence data (generated at runtime)
+data/cctv_evidence/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+venv/
+.venv/
+
+# OS
+.DS_Store
+Thumbs.db

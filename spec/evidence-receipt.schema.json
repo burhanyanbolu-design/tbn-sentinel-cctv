@@ -1,0 +1,19 @@
+{
+  "title": "TBN CCTV Evidence Receipt",
+  "type": "object",
+  "required": ["type","evidence_id","timestamp","camera_id","location","severity","assessment","witness","signature","signature_alg"],
+  "properties": {
+    "type": {"const": "TBN-CCTV-EVIDENCE"},
+    "evidence_id": {"type": "string"},
+    "timestamp": {"type": "string", "format": "date-time"},
+    "camera_id": {"type": "string"},
+    "location": {"type": "string"},
+    "severity": {"type": "string", "enum": ["info","manual","alert","critical"]},
+    "assessment": {"type": "string"},
+    "witness": {"const": "TBN Sentinel AI"},
+    "source": {"type": "string"},
+    "frame_sha256": {"type": "string"},
+    "signature": {"type": "string"},
+    "signature_alg": {"const": "RSA-PSS-SHA256"}
+  }
+}

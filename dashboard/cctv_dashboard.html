@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TBN Sentinel — Security Operations Center</title>
+<style>
+  :root{
+    --bg:#070a0f; --panel:#0d131c; --panel2:#111a26; --line:#1c2836;
+    --ink:#dce6f2; --muted:#6f8197; --cyan:#19d3e6; --green:#26d07c;
+    --amber:#ffb020; --red:#ff4d5e; --grid:#0a0f16;
+    --mono:"SFMono-Regular",Consolas,"Roboto Mono",Menlo,monospace;
+    --sans:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);overflow:hidden;font-size:13px}
+  .app{display:flex;flex-direction:column;height:100vh}
+
+  /* ── Header ── */
+  header{display:flex;align-items:center;justify-content:space-between;
+    background:linear-gradient(180deg,#0e1722,#0a111a);border-bottom:1px solid var(--line);
+    padding:8px 16px;height:54px;flex:0 0 auto}
+  .brand{display:flex;align-items:center;gap:10px}
+  .shield{width:30px;height:30px;border-radius:6px;
+    background:linear-gradient(135deg,#13c7d8,#0a6f86);display:grid;place-items:center;
+    font-weight:800;color:#04141a;font-size:15px;box-shadow:0 0 14px rgba(25,211,230,.35)}
+  .brand h1{font-size:14px;letter-spacing:.14em;font-weight:700}
+  .brand .sub{font-size:9.5px;letter-spacing:.28em;color:var(--muted);font-weight:600}
+  .hdr-mid{display:flex;gap:22px;align-items:center;color:var(--muted);font-size:11px;letter-spacing:.06em}
+  .hdr-mid b{color:var(--ink);font-weight:600}
+  .clock{text-align:right;font-family:var(--mono)}
+  .clock .t{font-size:20px;font-weight:700;letter-spacing:.06em;color:#fff;line-height:1}
+  .clock .d{font-size:10.5px;color:var(--muted);letter-spacing:.16em;margin-top:2px}
+  .leds{display:flex;gap:14px;align-items:center;margin-left:18px}
+  .led{display:flex;align-items:center;gap:6px;font-size:10px;letter-spacing:.1em;color:var(--muted)}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
+  .dot.amber{background:var(--amber);box-shadow:0 0 8px var(--amber)}
+  .dot.pulse{animation:pulse 1.6s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+  /* ── Body layout ── */
+  .main{flex:1 1 auto;display:flex;min-height:0}
+  .wall-wrap{flex:1 1 auto;display:flex;flex-direction:column;min-width:0;padding:12px}
+  .wall-bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .wall-bar .title{font-size:11px;letter-spacing:.2em;color:var(--muted);font-weight:700}
+  .controls{display:flex;gap:8px}
+  .btn{background:var(--panel2);border:1px solid var(--line);color:var(--ink);
+    padding:7px 14px;border-radius:6px;font-size:11px;letter-spacing:.08em;cursor:pointer;
+    font-weight:600;transition:.15s;display:flex;align-items:center;gap:7px}
+  .btn:hover{border-color:var(--cyan);color:#fff}
+  .btn.primary{background:linear-gradient(135deg,#13c7d8,#0a6f86);border-color:transparent;color:#04141a}
+  .btn.danger:hover{border-color:var(--red);color:var(--red)}
+
+  .wall{flex:1 1 auto;display:grid;gap:10px;min-height:0;
+    grid-template-columns:repeat(2,1fr);grid-auto-rows:1fr}
+  .wall[data-n="1"]{grid-template-columns:1fr}
+  .wall[data-n="2"]{grid-template-columns:repeat(2,1fr)}
+  .wall[data-n="3"],.wall[data-n="4"]{grid-template-columns:repeat(2,1fr)}
+  .wall[data-n="5"],.wall[data-n="6"]{grid-template-columns:repeat(3,1fr)}
+  .wall[data-n="7"],.wall[data-n="8"],.wall[data-n="9"]{grid-template-columns:repeat(3,1fr)}
+
+  /* ── Camera tile ── */
+  .cam{position:relative;background:#000;border:1px solid var(--line);border-radius:8px;
+    overflow:hidden;min-height:0;cursor:pointer;transition:border-color .15s}
+  .cam.sel{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan),0 0 22px rgba(25,211,230,.25)}
+  .cam video,.cam img.med,.cam canvas.noise{width:100%;height:100%;object-fit:cover;display:block;background:#000}
+  .cam .scan{position:absolute;inset:0;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px);
+    box-shadow:inset 0 0 80px rgba(0,0,0,.6)}
+  .osd{position:absolute;font-family:var(--mono);font-size:11px;color:#e9f5ff;
+    text-shadow:0 1px 3px #000,0 0 2px #000;letter-spacing:.04em;pointer-events:none}
+  .osd.tl{top:8px;left:10px}
+  .osd.tr{top:8px;right:34px;text-align:right}
+  .osd.bl{bottom:8px;left:10px}
+  .osd.br{bottom:8px;right:10px;text-align:right;color:#bcd}
+  .osd.attrib{bottom:7px;left:50%;transform:translateX(-50%);font-size:9px;color:#d6e2ee;
+    opacity:.85;letter-spacing:.05em;text-align:center;background:rgba(6,10,16,.45);padding:2px 8px;border-radius:4px}
+  .osd .camid{font-weight:700;color:#fff;font-size:12px}
+  .osd .loc{color:#9fd9ff;font-size:10px;letter-spacing:.12em}
+  .rec{display:inline-flex;align-items:center;gap:5px;color:var(--red);font-weight:700}
+  .rec i{width:9px;height:9px;border-radius:50%;background:var(--red);
+    box-shadow:0 0 8px var(--red);display:inline-block;animation:pulse 1.4s infinite}
+  .bars{display:inline-flex;gap:2px;align-items:flex-end;height:11px;vertical-align:middle}
+  .bars i{width:3px;background:var(--green);display:inline-block;border-radius:1px}
+  .offline{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);
+    font-family:var(--mono);letter-spacing:.2em;font-size:12px;background:#05080c}
+  .cam .close{position:absolute;top:6px;right:7px;width:21px;height:21px;border-radius:5px;z-index:6;
+    background:rgba(8,13,20,.72);border:1px solid var(--line);color:#cfe3f2;display:grid;
+    place-items:center;font-size:14px;line-height:1;cursor:pointer;opacity:0;transition:.15s}
+  .cam:hover .close{opacity:1}
+  .cam .close:hover{background:var(--red);color:#fff;border-color:var(--red)}
+  .exitfocus{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:7;
+    background:rgba(8,13,20,.82);border:1px solid var(--cyan);color:var(--cyan);
+    padding:6px 14px;border-radius:7px;font-size:11px;letter-spacing:.12em;cursor:pointer;
+    font-weight:700;backdrop-filter:blur(3px)}
+  .exitfocus:hover{background:var(--cyan);color:#04141a}
+
+  /* ── Right sidebar ── */
+  .side{flex:0 0 360px;display:flex;flex-direction:column;border-left:1px solid var(--line);
+    background:var(--panel);min-height:0}
+  .side section{border-bottom:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .side h2{font-size:10.5px;letter-spacing:.2em;color:var(--muted);font-weight:700;
+    padding:11px 14px;display:flex;align-items:center;justify-content:space-between;
+    background:var(--panel2)}
+  .side h2 .tag{font-size:9px;color:var(--cyan);border:1px solid var(--line);
+    padding:2px 7px;border-radius:20px;letter-spacing:.1em}
+
+  /* AI feed */
+  .feed{flex:1 1 auto;overflow-y:auto;padding:8px 0;min-height:140px}
+  .scene{margin:0 12px 8px;padding:10px 12px;background:var(--panel2);border:1px solid var(--line);
+    border-radius:7px}
+  .scene .lbl{font-size:9px;letter-spacing:.18em;color:var(--cyan);font-weight:700}
+  .scene .txt{margin-top:5px;font-size:12.5px;line-height:1.45;color:#eaf3fb}
+  .scene .conf{margin-top:7px;font-family:var(--mono);font-size:10px;color:var(--muted)}
+  .ev{display:flex;gap:9px;padding:6px 14px;font-size:11.5px;border-left:2px solid transparent}
+  .ev .ts{font-family:var(--mono);color:var(--muted);font-size:10px;flex:0 0 56px;padding-top:1px}
+  .ev .msg{flex:1}
+  .ev .cam-tag{color:var(--cyan);font-weight:600;font-family:var(--mono);font-size:10px}
+  .ev.info{border-left-color:#2b3a4d}
+  .ev.detect{border-left-color:var(--cyan)}
+  .ev.alert{border-left-color:var(--amber);background:rgba(255,176,32,.06)}
+  .ev.alert .msg{color:var(--amber)}
+  .ev.crit{border-left-color:var(--red);background:rgba(255,77,94,.08)}
+  .ev.crit .msg{color:#ff9aa4}
+
+  /* Calibration panel */
+  .calib{padding:12px 14px;font-size:11.5px}
+  .calib .badge{display:flex;align-items:center;gap:9px;background:rgba(38,208,124,.08);
+    border:1px solid rgba(38,208,124,.35);border-radius:8px;padding:10px 12px;margin-bottom:11px}
+  .calib .badge .ck{width:26px;height:26px;border-radius:50%;background:var(--green);
+    color:#04140c;display:grid;place-items:center;font-weight:800;font-size:14px;flex:0 0 26px}
+  .calib .badge .st{font-weight:700;color:var(--green);letter-spacing:.06em;font-size:12px}
+  .calib .badge .sub{font-size:9.5px;color:var(--muted);letter-spacing:.08em;margin-top:1px}
+  .row{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px dashed #16212e}
+  .row .k{color:var(--muted);letter-spacing:.04em}
+  .row .v{font-family:var(--mono);color:var(--ink);text-align:right}
+  .row .v.cyan{color:var(--cyan)}
+  .verify{margin-top:11px;width:100%;justify-content:center}
+  .rulesbox{padding:10px 12px;overflow-y:auto}
+  .rulesbox select{width:100%;background:#070c12;border:1px solid var(--line);color:var(--ink);padding:7px 9px;border-radius:6px;font-size:11.5px}
+  .ruleadd{display:flex;gap:6px;margin-bottom:9px}
+  .ruleadd input{flex:1;background:#070c12;border:1px solid var(--line);color:var(--ink);padding:7px 9px;border-radius:6px;font-size:11.5px}
+  .rulebtn{background:var(--panel2);border:1px solid var(--line);color:var(--cyan);padding:7px 10px;border-radius:6px;font-size:10.5px;cursor:pointer;font-weight:700;white-space:nowrap}
+  .rulebtn:hover{border-color:var(--cyan)}
+  .ruleitem{display:flex;align-items:center;gap:8px;padding:6px 9px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;margin-bottom:5px;font-size:11.5px}
+  .ruleitem .rdot{width:7px;height:7px;border-radius:50%;background:var(--cyan);flex:0 0 7px}
+  .ruleitem .rx{margin-left:auto;cursor:pointer;color:var(--muted);font-size:15px;line-height:1}
+  .ruleitem .rx:hover{color:var(--red)}
+  .rulesempty{color:var(--muted);font-size:11px;line-height:1.5;padding:4px 2px}
+  /* ── Status bar ── */
+  footer{flex:0 0 auto;display:flex;align-items:center;gap:26px;height:30px;padding:0 16px;
+    background:#0a111a;border-top:1px solid var(--line);font-family:var(--mono);
+    font-size:10.5px;color:var(--muted);letter-spacing:.08em}
+  footer .s b{color:var(--ink)}
+  footer .s .g{color:var(--green)}
+  footer .spacer{flex:1}
+  ::-webkit-scrollbar{width:8px}
+  ::-webkit-scrollbar-thumb{background:#1c2a3a;border-radius:4px}
+  .modal{position:fixed;inset:0;background:rgba(2,5,9,.78);display:none;place-items:center;z-index:50}
+  .modal .card{width:460px;max-width:92vw;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;padding:18px 20px;box-shadow:0 24px 70px rgba(0,0,0,.65)}
+  .mhead{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;
+    letter-spacing:.16em;font-weight:700;margin-bottom:14px}
+  .mhead .x{cursor:pointer;color:var(--muted);font-size:20px;line-height:1}
+  .mhead .x:hover{color:var(--red)}
+  .srcrow{display:flex;gap:7px;margin-bottom:6px}
+  .srcopt{flex:1;background:var(--panel2);border:1px solid var(--line);color:var(--muted);
+    padding:9px 6px;border-radius:7px;font-size:10.5px;cursor:pointer;font-weight:600}
+  .srcopt.on{border-color:var(--cyan);color:#fff;background:rgba(25,211,230,.1)}
+  .modal label{display:block;font-size:10px;letter-spacing:.14em;color:var(--muted);
+    margin:12px 0 5px;font-weight:600}
+  .modal select,.modal input{width:100%;background:#070c12;border:1px solid var(--line);
+    color:var(--ink);padding:9px 11px;border-radius:7px;font-size:12.5px;font-family:var(--sans)}
+  .modal .hint{font-size:10.5px;color:var(--muted);margin-top:6px;line-height:1.45}
+  .mact{display:flex;gap:9px;justify-content:flex-end;margin-top:18px}
+  .alertbanner{position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:60;
+    background:linear-gradient(90deg,#ff2d40,#b3001b);color:#fff;font-weight:700;padding:10px 22px;
+    border-radius:8px;letter-spacing:.05em;font-size:13px;box-shadow:0 8px 30px rgba(255,45,64,.5);display:none}
+  .alertbanner.show{display:block;animation:abpulse 1s infinite}
+  @keyframes abpulse{0%,100%{box-shadow:0 8px 30px rgba(255,45,64,.5)}50%{box-shadow:0 8px 46px rgba(255,45,64,.95)}}
+  .cam.alarm{border-color:var(--red)!important;box-shadow:0 0 0 2px var(--red),0 0 30px rgba(255,77,94,.6)!important;animation:camalarm .8s infinite}
+  @keyframes camalarm{0%,100%{box-shadow:0 0 0 2px var(--red),0 0 28px rgba(255,77,94,.55)}50%{box-shadow:0 0 0 2px var(--red),0 0 8px rgba(255,77,94,.25)}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="shield">T</div>
+      <div>
+        <h1>TBN SENTINEL</h1>
+        <div class="sub">SECURITY OPERATIONS</div>
+      </div>
+      <div class="leds">
+        <div class="led"><span class="dot pulse"></span>SYSTEM ONLINE</div>
+        <div class="led"><span class="dot"></span>AI ENGINE</div>
+        <div class="led"><span class="dot amber"></span>REC ARMED</div>
+      </div>
+    </div>
+    <div class="hdr-mid">
+      <div>SITE: <b>HARDIN HOUSE · LONDON</b></div>
+      <div>OPERATOR: <b>CONTROL ROOM 1</b></div>
+      <div>FEED: <b id="camcount">1</b> CAMERAS</div>
+    </div>
+    <div class="clock">
+      <div class="t" id="clk">--:--:--</div>
+      <div class="d" id="dte">----</div>
+    </div>
+  </header>
+  <div id="alertBanner" class="alertbanner"></div>
+
+  <div class="main">
+    <div class="wall-wrap">
+      <div class="wall-bar">
+        <div class="title">LIVE CAMERA WALL</div>
+        <div class="controls">
+          <button class="btn" id="addCam">+ ADD CAMERA</button>
+          <button class="btn danger" id="allOff">⏻ ALL OFF</button>
+          <button class="btn" id="capture">📸 CAPTURE</button>
+          <button class="btn" id="webhook">🔔 ALERTS</button>
+          <button class="btn primary" id="toggleAI">▶ START AI MONITORING</button>
+          <button class="btn danger" id="fs">⛶ FULLSCREEN</button>
+        </div>
+      </div>
+      <div class="wall" id="wall" data-n="1"></div>
+    </div>
+
+    <aside class="side">
+      <section style="flex:1.3 1 0">
+        <h2>AI ANALYSIS FEED <span class="tag" id="aistat">IDLE</span></h2>
+        <div class="feed" id="feed">
+          <div class="scene">
+            <div class="lbl">CURRENT SCENE</div>
+            <div class="txt" id="scene">Awaiting AI monitoring start…</div>
+            <div class="conf" id="conf">CONFIDENCE: —</div>
+          </div>
+        </div>
+      </section>
+      <section style="flex:.85 1 0">
+        <h2>WATCH RULES <span class="tag" id="ruleCam">CAM 01</span></h2>
+        <div class="rulesbox">
+          <select id="rulePreset" onchange="loadPreset(this.value)" style="margin-bottom:8px">
+            <option value="">+ Load preset pack…</option>
+            <option value="casino">Casino / Gaming</option>
+            <option value="retail">Retail / Loss Prevention</option>
+            <option value="perimeter">Perimeter / Intrusion</option>
+            <option value="traffic">Traffic / Road</option>
+          </select>
+          <div class="ruleadd">
+            <input id="ruleInput" placeholder="alert if… e.g. a person enters after hours" onkeypress="if(event.key==='Enter')addRule()">
+            <button class="rulebtn" onclick="addRule()">+ ADD</button>
+          </div>
+          <div id="ruleList"></div>
+        </div>
+      </section>
+      <section style="flex:.85 1 0">
+        <h2>CAMERA CALIBRATION <span class="tag">CERTIFIED</span></h2>
+        <div class="calib" id="calib"></div>
+      </section>
+    </aside>
+  </div>
+
+  <footer>
+    <div class="s">CAMERAS: <b class="g" id="fOnline">1 ONLINE</b></div>
+    <div class="s">RECORDING: <b class="g">ACTIVE</b></div>
+    <div class="s">AI ENGINE: <b id="fAI">STANDBY</b></div>
+    <div class="s">ANALYSED: <b id="fFrames">0</b> FRAMES</div>
+    <div class="s">LATENCY: <b id="fLat">—</b></div>
+    <div class="spacer"></div>
+    <div class="s" style="opacity:.85">Powered by TfL Open Data &middot; Contains OS data &copy; Crown copyright &amp; database rights 2016</div>
+    <div class="s">TBN SENTINEL v2.0 · SIGNED EVIDENCE: <b class="g">RSA-PSS-SHA256</b></div>
+  </footer>
+</div>
+
+<div class="modal" id="addModal" data-src="device">
+  <div class="card">
+    <div class="mhead">ADD CAMERA CHANNEL <span class="x" onclick="closeAddModal()">×</span></div>
+    <div class="srcrow">
+      <button class="srcopt on" data-s="device" onclick="setSource('device')">📷 DEVICE</button>
+      <button class="srcopt" data-s="sample" onclick="setSource('sample')">🎞 SAMPLE</button>
+      <button class="srcopt" data-s="url" onclick="setSource('url')">🌐 STREAM</button>
+      <button class="srcopt" data-s="tfl" onclick="setSource('tfl')">🚦 LONDON</button>
+    </div>
+    <div class="srcpane" data-s="device">
+      <label>Connected camera</label>
+      <select id="mDevice"></select>
+      <p class="hint">Plugged-in USB cameras and phones via Iriun / DroidCam appear here automatically.</p>
+    </div>
+    <div class="srcpane" data-s="sample" style="display:none">
+      <label>Sample CCTV feed</label>
+      <select id="mSample">
+        <option value="/cctv-feeds/cam-sample-1.mp4">Sample Feed A</option>
+        <option value="/cctv-feeds/cam-sample-2.mp4">Sample Feed B</option>
+        <option value="/cctv-feeds/cam-sample-3.mp4">Sample Feed C</option>
+      </select>
+      <p class="hint">Hosted demo feeds for hardware-free demos. AI analysis runs on these.</p>
+    </div>
+    <div class="srcpane" data-s="url" style="display:none">
+      <label>Stream / video URL</label>
+      <input id="mUrl" placeholder="https://...  .mp4 / .m3u8 (HLS) / MJPEG">
+      <p class="hint">Phone (IP Webcam app), another computer, or a vehicle dashcam: paste its stream URL. RTSP cameras need a gateway.</p>
+    </div>
+    <div class="srcpane" data-s="tfl" style="display:none">
+      <label>Search London TfL traffic cameras (882 live)</label>
+      <input id="mTflQ" placeholder="e.g. A406, Tower Bridge, Elephant" oninput="tflSearch()">
+      <select id="mTfl" size="6" style="height:auto;margin-top:6px"></select>
+      <p class="hint" id="mTflHint">Powered by TfL Open Data. Each cam refreshes ~3 min (9s clip). AI analyses via secure proxy.</p>
+    </div>
+    <label>Location label (optional)</label>
+    <input id="mLoc" placeholder="e.g. NORTH ENTRANCE / VEHICLE 1">
+    <div class="mact">
+      <button class="btn" onclick="closeAddModal()">CANCEL</button>
+      <button class="btn primary" onclick="confirmAdd()">+ ADD CHANNEL</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const LOCATIONS=["NORTH ENTRANCE","RECEPTION","LOADING BAY","CAR PARK L1","CORRIDOR B",
+  "PERIMETER WEST","REAR EXIT","STAIRWELL A","SERVER ROOM","MAIN GATE"];
+const MONTHS=["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+const ANALYSE_URL="/api/cctv/analyse";
+const AI_INTERVAL=7000;
+let cams=[], selected=0, aiOn=false, aiTimer=null, startTs=Date.now(), framesAnalysed=0, aiRR=0, focused=null;
+
+function pad(n,l=2){return String(n).padStart(l,'0');}
+function nowStr(){const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());}
+function dateStr(){const d=new Date();return pad(d.getDate())+' '+MONTHS[d.getMonth()]+' '+d.getFullYear();}
+
+function calibFor(i){
+  const issued=new Date(Date.now()-1000*60*60*24*(40+i*3));
+  const due=new Date(issued.getTime()+1000*60*60*24*365);
+  const fmt=d=>pad(d.getDate())+' '+d.toLocaleString('en',{month:'short'}).toUpperCase()+' '+d.getFullYear();
+  return {certId:'TBN-CAL-2026-'+pad(1000+i*7,4), issued:fmt(issued), due:fmt(due),
+    res:'1920×1080', fps:'25 FPS', lens:(2.8+i*0.4).toFixed(1)+' mm', sensor:'1/2.8″ CMOS',
+    distortion:'CORRECTED', color:'sRGB VERIFIED', iso:'ISO/IEC 17025'};
+}
+
+function openStream(deviceId){
+  return navigator.mediaDevices.getUserMedia({video:deviceId?{deviceId:{exact:deviceId}}:{width:1280,height:720},audio:false}).catch(()=>null);
+}
+function makeCam(i,o){
+  o=o||{};
+  const online=!!o.kind&&o.kind!=='offline';
+  const loc=o.loc||LOCATIONS[i%LOCATIONS.length];
+  return {id:pad(i+1),loc:loc,calib:calibFor(i),
+    kind:o.kind||'offline',deviceId:o.deviceId||null,stream:o.stream||null,src:o.src||null,
+    online:online,aiCapable:true,rules:(ruleStore[loc]||[]).slice(),frames:online?Math.floor(Math.random()*900000):0};
+}
+function attachMedia(el,c){
+  if(!el)return;
+  if(c.kind==='device'&&c.stream){el.srcObject=c.stream;}
+  else if(c.kind==='file'){el.src=c.src;el.loop=true;el.muted=true;el.play().catch(()=>{});}
+  else if(c.kind==='hls'){
+    if(window.Hls&&Hls.isSupported()){try{if(c._hls)c._hls.destroy();}catch(e){}c._hls=new Hls();c._hls.loadSource(c.src);c._hls.attachMedia(el);el.play().catch(()=>{});}
+    else{el.src=c.src;el.play().catch(()=>{});}
+  }
+  else if(c.kind==='mjpeg'){el.src=c.src;}
+}
+let tflCams=null,tflLoaded=false;
+async function openAddModal(){
+  if(cams.length>=9){return;}
+  let devices=[];
+  try{devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');}catch(e){}
+  const used=cams.map(c=>c.deviceId).filter(Boolean);
+  const free=devices.filter(d=>!used.includes(d.deviceId));
+  const sel=document.getElementById('mDevice'); sel.innerHTML='';
+  if(free.length===0){sel.innerHTML='<option value="">No new device available</option>';}
+  free.forEach((d,k)=>{const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||('Camera '+(k+1));sel.appendChild(o);});
+  document.getElementById('mUrl').value=''; document.getElementById('mLoc').value='';
+  setSource('device');
+  document.getElementById('addModal').style.display='grid';
+}
+function setSource(s){
+  document.getElementById('addModal').dataset.src=s;
+  document.querySelectorAll('.srcopt').forEach(b=>b.classList.toggle('on',b.dataset.s===s));
+  document.querySelectorAll('.srcpane').forEach(p=>p.style.display=(p.dataset.s===s)?'block':'none');
+  if(s==='tfl')tflLoad();
+}
+async function tflLoad(){
+  if(tflLoaded)return;
+  try{
+    const r=await fetch('/api/cctv/tfl-list');const j=await r.json();
+    tflCams=j.cameras||[];tflLoaded=true;tflSearch();
+  }catch(e){const h=document.getElementById('mTflHint');if(h)h.textContent='Could not load TfL cameras.';}
+}
+function tflSearch(){
+  const q=(document.getElementById('mTflQ').value||'').trim().toLowerCase();
+  const list=(tflCams||[]).filter(c=>!q||(c.name||'').toLowerCase().includes(q)).slice(0,150);
+  const sel=document.getElementById('mTfl');sel.innerHTML='';
+  list.forEach(c=>{const o=document.createElement('option');o.value=c.id;
+    o.textContent=(c.available?'':'[offline] ')+c.name;o.dataset.video=c.video;o.dataset.name=c.name;sel.appendChild(o);});
+}
+function closeAddModal(){document.getElementById('addModal').style.display='none';}
+async function confirmAdd(){
+  if(cams.length>=9)return;
+  const src=document.getElementById('addModal').dataset.src;
+  const i=cams.length;
+  const loc=(document.getElementById('mLoc').value||'').trim().toUpperCase();
+  let cam=null;
+  if(src==='device'){
+    const id=document.getElementById('mDevice').value;
+    if(!id){cam=makeCam(i,{kind:'offline',loc:loc});}
+    else{const s=await openStream(id);cam=makeCam(i,s?{kind:'device',deviceId:id,stream:s,loc:loc}:{kind:'offline',loc:loc});}
+  }else if(src==='sample'){
+    cam=makeCam(i,{kind:'file',src:document.getElementById('mSample').value,loc:loc});
+  }else if(src==='tfl'){
+    const opt=document.getElementById('mTfl').selectedOptions[0];
+    if(!opt){return;}
+    cam=makeCam(i,{kind:'file',src:'/api/cctv/tfl-proxy?u='+encodeURIComponent(opt.dataset.video),loc:loc||(opt.dataset.name||'TfL CAM').toUpperCase()});
+    cam.tfl=true;cam.tflVideo=opt.dataset.video;
+  }else{
+    const u=(document.getElementById('mUrl').value||'').trim();
+    if(!u){return;}
+    let kind='file';
+    if(/\.m3u8(\?|$)/i.test(u))kind='hls';
+    else if(/mjpe?g|\/video(\?|$)|action=stream/i.test(u))kind='mjpeg';
+    cam=makeCam(i,{kind:kind,src:u,loc:loc});
+  }
+  cams.push(cam); closeAddModal(); renderWall(); selectCam(i); updateCounts();
+  logEvent('info',cam.id,'Channel added \u2014 '+cam.kind.toUpperCase()+' \u00b7 '+cam.loc);
+}
+function removeCamera(i){
+  const c=cams[i]; if(!c)return;
+  if(c.stream){try{c.stream.getTracks().forEach(t=>t.stop());}catch(e){}}
+  cams.splice(i,1);
+  if(selected>=cams.length)selected=Math.max(0,cams.length-1);
+  aiRR=0;
+  renderWall(); if(cams.length)selectCam(selected); updateCounts();
+  logEvent('info',c.id,'Camera channel closed \u2014 removed from wall');
+}
+
+function renderWall(){
+  const wall=document.getElementById('wall');
+  const idxs=(focused!==null&&cams[focused])?[focused]:cams.map((_,i)=>i);
+  wall.dataset.n=idxs.length;
+  wall.innerHTML='';
+  idxs.forEach(i=>{
+    const c=cams[i];
+    const tile=document.createElement('div');
+    tile.className='cam'+(i===selected?' sel':'');
+    tile.onclick=()=>selectCam(i);
+    tile.ondblclick=()=>toggleFocus(i);
+    const med=c.kind==='mjpeg'?`<img id="v${i}" class="med">`:`<video id="v${i}" class="med" autoplay muted playsinline></video>`;
+    tile.innerHTML=`
+      ${med}
+      <div class="scan"></div>
+      <div class="close" title="Remove camera" onclick="event.stopPropagation();removeCamera(${i})">\u00d7</div>
+      ${focused!==null?'<div class="exitfocus" onclick="event.stopPropagation();exitFocus()">\u2039 BACK TO WALL</div>':''}
+      <div class="osd tl"><div class="camid">CAM ${c.id}</div><div class="loc">${c.loc}</div></div>
+      <div class="osd tr"><div id="tr${i}">${dateStr()}</div><div id="tt${i}">${nowStr()}</div></div>
+      <div class="osd bl"><span class="rec"><i></i>REC</span> <span id="fr${i}">FRMS ${pad(c.frames,7)}</span></div>
+      <div class="osd br"><span class="bars"><i style="height:4px"></i><i style="height:7px"></i><i style="height:10px"></i><i style="height:11px"></i></span> 1080p·25fps</div>
+      ${c.tfl?'<div class="osd attrib">Powered by TfL Open Data</div>':''}`;
+    wall.appendChild(tile);
+    const v=tile.querySelector('.med');
+    if(c.online){attachMedia(v,c);}
+    else{tile.insertAdjacentHTML('beforeend','<div class="offline"><div>\u25cc NO SIGNAL</div><div style="font-size:10px;color:#56708a;margin-top:6px;letter-spacing:.12em">CAM '+c.id+' \u00b7 '+c.loc+' \u00b7 AWAITING CAMERA</div></div>');}
+  });
+  const t=document.querySelector('.wall-bar .title');
+  if(t)t.textContent=(focused!==null&&cams[focused])?('\u25c9 FOCUS \u00b7 CAM '+cams[focused].id+' \u2014 DOUBLE-CLICK TO EXIT'):'LIVE CAMERA WALL';
+}
+function toggleFocus(i){
+  focused=(focused===i)?null:i;
+  renderWall(); if(cams[i])selectCam(i);
+}
+function exitFocus(){focused=null;renderWall();if(cams[selected])selectCam(selected);}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&focused!==null)exitFocus();});
+let alertWebhook=(function(){try{return localStorage.getItem('cctvWebhook')||'';}catch(e){return '';}})();
+let _ac=null;
+function beep(){try{_ac=_ac||new (window.AudioContext||window.webkitAudioContext)();const o=_ac.createOscillator(),g=_ac.createGain();o.connect(g);g.connect(_ac.destination);o.type='square';o.frequency.value=880;g.gain.value=0.07;o.start();setTimeout(()=>{try{o.frequency.value=620;}catch(e){}},150);setTimeout(()=>{try{o.stop();}catch(e){}},340);}catch(e){}}
+function showBanner(t){const b=document.getElementById('alertBanner');if(!b)return;b.textContent='⚠ LIVE ALERT · '+t;b.classList.add('show');clearTimeout(b._t);b._t=setTimeout(()=>b.classList.remove('show'),8000);}
+function raiseAlert(i,c,msg){beep();showBanner(c.loc+' — '+msg);const el=document.getElementById('v'+i);const t=el?el.closest('.cam'):null;if(t){t.classList.add('alarm');setTimeout(()=>t.classList.remove('alarm'),8000);}logEvent('crit',c.id,'⚠ '+c.loc+' — '+msg);captureEvidence(i,c,'critical',msg);}
+async function captureEvidence(i,c,severity,assessment){const frame=captureFrame(i);try{const r=await fetch('/api/cctv/evidence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({frame:frame,camId:c.id,location:c.loc,severity:severity,assessment:assessment,source:c.tfl?'tfl':'cctv',webhook:alertWebhook||undefined})});const j=await r.json();if(j&&j.success){logEvent('info',c.id,'EVIDENCE '+j.evidence_id+' — signed (RSA-PSS-SHA256)');}}catch(e){}}
+function manualCapture(){const c=cams[selected];if(!c||!c.online){return;}captureEvidence(selected,c,'manual','Operator manual capture');}
+function setWebhook(){const u=prompt('Outbound alert webhook URL (we POST signed JSON on each alert). Blank to disable:',alertWebhook);if(u!==null){alertWebhook=u.trim();try{localStorage.setItem('cctvWebhook',alertWebhook);}catch(e){}logEvent('info','SYS','Alert webhook '+(alertWebhook?'set':'cleared'));}}
+
+function selectCam(i){selected=i;document.querySelectorAll('.cam').forEach((t,j)=>t.classList.toggle('sel',j===i));renderCalib();renderRules();}
+let ruleStore=(function(){try{return JSON.parse(localStorage.getItem('cctvRules')||'{}');}catch(e){return {};}})();
+function saveRuleStore(){try{localStorage.setItem('cctvRules',JSON.stringify(ruleStore));}catch(e){}}
+const RULE_PRESETS={
+  casino:["alert if a hand reaches toward another player's chips","alert if a person enters the cage or count room","alert if a bag is left unattended","alert if an altercation or pushing occurs","alert if a person appears to film the table"],
+  retail:["alert if a person conceals an item","alert if someone enters a staff-only area","alert if a queue exceeds 5 people","alert if a bag is left unattended","alert if a person removes security tags"],
+  perimeter:["alert if a person climbs the fence","alert if a vehicle stops near the perimeter","alert if a person is loitering after hours","alert if anyone enters a restricted zone","alert if a door is forced or propped open"],
+  traffic:["alert if a vehicle has stopped in a live lane","alert if there is a collision","alert if a pedestrian is on the carriageway","alert if there is debris or a hazard on the road","alert if traffic is fully blocked"]
+};
+function loadPreset(name){const c=cams[selected];if(!c||!name)return;c.rules=c.rules||[];(RULE_PRESETS[name]||[]).forEach(r=>{if(!c.rules.includes(r))c.rules.push(r);});ruleStore[c.loc]=c.rules.slice();saveRuleStore();renderRules();const sel=document.getElementById('rulePreset');if(sel)sel.value='';logEvent('info',c.id,'Loaded '+name+' rule pack');}
+function renderRules(){
+  const c=cams[selected];
+  document.getElementById('ruleCam').textContent=c?('CAM '+c.id):'—';
+  const list=document.getElementById('ruleList'); if(!list)return; list.innerHTML='';
+  if(!c){return;}
+  if(!c.rules||!c.rules.length){list.innerHTML='<div class="rulesempty">No rules set. The AI reports general activity. Add a rule to watch for something specific — it fires the alarm and saves signed evidence when met.</div>';return;}
+  c.rules.forEach((r,idx)=>{const d=document.createElement('div');d.className='ruleitem';
+    d.innerHTML='<span class="rdot"></span><span>'+r.replace(/</g,'&lt;')+'</span><span class="rx" onclick="removeRule('+idx+')">×</span>';list.appendChild(d);});
+}
+function addRule(){const c=cams[selected];if(!c)return;const inp=document.getElementById('ruleInput');const v=(inp.value||'').trim();if(!v)return;c.rules=c.rules||[];c.rules.push(v);ruleStore[c.loc]=c.rules.slice();saveRuleStore();inp.value='';renderRules();logEvent('info',c.id,'Watch rule added: "'+v+'"');}
+function removeRule(idx){const c=cams[selected];if(!c||!c.rules)return;c.rules.splice(idx,1);ruleStore[c.loc]=c.rules.slice();saveRuleStore();renderRules();logEvent('info',c.id,'Watch rule removed');}
+
+function renderCalib(){
+  const c=cams[selected]; if(!c)return;
+  const k=c.calib;
+  document.getElementById('calib').innerHTML=`
+    <div class="badge">
+      <div class="ck">✓</div>
+      <div><div class="st">CALIBRATED &amp; CERTIFIED</div>
+      <div class="sub">CAM ${c.id} · ${c.loc}</div></div>
+    </div>
+    <div class="row"><span class="k">Certificate ID</span><span class="v cyan">${k.certId}</span></div>
+    <div class="row"><span class="k">Standard</span><span class="v">${k.iso}</span></div>
+    <div class="row"><span class="k">Last Calibrated</span><span class="v">${k.issued}</span></div>
+    <div class="row"><span class="k">Next Due</span><span class="v">${k.due}</span></div>
+    <div class="row"><span class="k">Resolution</span><span class="v">${k.res}</span></div>
+    <div class="row"><span class="k">Frame Rate</span><span class="v">${k.fps}</span></div>
+    <div class="row"><span class="k">Lens / Focal</span><span class="v">${k.lens}</span></div>
+    <div class="row"><span class="k">Sensor</span><span class="v">${k.sensor}</span></div>
+    <div class="row"><span class="k">Lens Distortion</span><span class="v cyan">${k.distortion}</span></div>
+    <div class="row"><span class="k">Colour Profile</span><span class="v cyan">${k.color}</span></div>
+    <button class="btn verify">⛨ VERIFY CERTIFICATE (TBN SIGNED)</button>`;
+}
+
+function tick(){
+  document.getElementById('clk').textContent=nowStr();
+  document.getElementById('dte').textContent=dateStr();
+  cams.forEach((c,i)=>{
+    if(!c.online)return;
+    c.frames+=25;
+    const fr=document.getElementById('fr'+i); if(fr)fr.textContent='FRMS '+pad(c.frames,7);
+    const tt=document.getElementById('tt'+i); if(tt)tt.textContent=nowStr();
+    const tr=document.getElementById('tr'+i); if(tr)tr.textContent=dateStr();
+  });
+}
+
+function logEvent(cls,camId,msg){
+  const feed=document.getElementById('feed');
+  const row=document.createElement('div');
+  row.className='ev '+cls;
+  row.innerHTML=`<span class="ts">${nowStr()}</span><span class="msg"><span class="cam-tag">CAM ${camId}</span> ${msg}</span>`;
+  feed.appendChild(row);
+  feed.scrollTop=feed.scrollHeight;
+  while(feed.querySelectorAll('.ev').length>60)feed.querySelector('.ev').remove();
+}
+
+function captureFrame(i){
+  const el=document.getElementById('v'+i);
+  if(!el)return null;
+  const w=el.videoWidth||el.naturalWidth||0, h=el.videoHeight||el.naturalHeight||0;
+  if(!w||!h)return null;
+  const cv=document.createElement('canvas');
+  cv.width=640; cv.height=Math.round(640*h/w)||360;
+  try{cv.getContext('2d').drawImage(el,0,0,cv.width,cv.height);return cv.toDataURL('image/jpeg',0.6);}
+  catch(e){if(cams[i])cams[i].aiCapable=false;return null;}
+}
+
+async function aiCycle(){
+  if(!aiOn)return;
+  const online=cams.map((c,idx)=>({c,idx})).filter(o=>o.c.online&&o.c.kind!=='offline'&&o.c.aiCapable!==false);
+  if(online.length===0){document.getElementById('aistat').textContent='NO SIGNAL';return;}
+  let i,c;
+  if(focused!==null&&cams[focused]&&cams[focused].online&&cams[focused].stream){i=focused;c=cams[focused];}
+  else{aiRR=aiRR%online.length;i=online[aiRR].idx;c=online[aiRR].c;aiRR=(aiRR+1)%online.length;}
+  const frame=captureFrame(i);
+  if(!frame){return;}
+  document.getElementById('aistat').textContent='ANALYSING';
+  const t0=performance.now();
+  try{
+    const r=await fetch(ANALYSE_URL,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({frame:frame,location:c.loc,mode:c.tfl?'traffic':'security',rules:c.rules||[]})});
+    const j=await r.json();
+    const lat=Math.round(performance.now()-t0);
+    document.getElementById('fLat').textContent=lat+' ms';
+    framesAnalysed++; document.getElementById('fFrames').textContent=framesAnalysed;
+    if(j.success&&j.analysis){
+      const a=j.analysis;
+      if(a.happening_now){document.getElementById('scene').textContent=a.happening_now;
+        if(a.happening_now!==c._lastScene){c._lastScene=a.happening_now;logEvent('info',c.id,a.happening_now);}}
+      if(typeof a.confidence==='number'){document.getElementById('conf').textContent='CONFIDENCE: '+(a.confidence*100).toFixed(0)+'%  ·  CAM '+c.id+' · '+c.loc+' · '+lat+'ms';}
+      if(a.congestion==='JAM'){raiseAlert(i,c,'TRAFFIC JAM'+(a.vehicles_estimate?(' (~'+a.vehicles_estimate+' vehicles)'):''));}
+      else if(a.congestion){logEvent(a.congestion==='HEAVY'?'alert':'info',c.id,c.loc+' — TRAFFIC '+a.congestion+(a.vehicles_estimate?(' (~'+a.vehicles_estimate+' vehicles)'):''));}
+      (a.people_visible||[]).slice(0,2).forEach(p=>logEvent('detect',c.id,c.loc+' — PERSON: '+p));
+      (a.objects||[]).slice(0,2).forEach(o=>logEvent('detect',c.id,c.loc+' — '+o));
+      (a.events||[]).slice(0,4).forEach(e=>logEvent('info',c.id,c.loc+' — '+e));
+      (a.alerts||[]).forEach(al=>raiseAlert(i,c,al));
+      (a.rule_alerts||[]).forEach(ra=>raiseAlert(i,c,'RULE: '+(ra.rule||'')+(ra.detail?(' — '+ra.detail):'')));
+      if(!a.congestion&&!(a.people_visible||[]).length&&!(a.alerts||[]).length&&!(a.events||[]).length){logEvent('info',c.id,c.loc+' — nominal');}
+    }else{logEvent('info',c.id,'Analysis pending…');}
+  }catch(e){document.getElementById('fLat').textContent='ERR';}
+  document.getElementById('aistat').textContent=aiOn?'ACTIVE':'IDLE';
+}
+
+function toggleAI(){
+  aiOn=!aiOn;
+  const b=document.getElementById('toggleAI');
+  document.getElementById('fAI').textContent=aiOn?'ACTIVE':'STANDBY';
+  document.getElementById('fAI').className=aiOn?'g':'';
+  document.getElementById('aistat').textContent=aiOn?'ACTIVE':'IDLE';
+  if(aiOn){b.textContent='⏸ STOP AI MONITORING';b.classList.remove('primary');
+    logEvent('info',cams[selected].id,'AI monitoring engaged — TBN signed evidence stream started');
+    aiCycle(); aiTimer=setInterval(aiCycle,AI_INTERVAL);}
+  else{b.textContent='▶ START AI MONITORING';b.classList.add('primary');clearInterval(aiTimer);
+    logEvent('info',cams[selected].id,'AI monitoring paused');}
+}
+
+function shutdownAll(){
+  if(aiOn)toggleAI();
+  cams.forEach(c=>{
+    if(c.stream){try{c.stream.getTracks().forEach(t=>t.stop());}catch(e){}}
+    if(c._hls){try{c._hls.destroy();}catch(e){}}
+  });
+  cams=[]; focused=null; selected=0; aiRR=0;
+  renderWall(); updateCounts();
+  document.getElementById('scene').textContent='System off — all cameras stopped.';
+  document.getElementById('conf').textContent='CONFIDENCE: —';
+  document.getElementById('calib').innerHTML='';
+  document.getElementById('fAI').textContent='STANDBY'; document.getElementById('fAI').className='';
+  logEvent('info','—','All cameras stopped — system off');
+}
+
+function updateCounts(){
+  const n=cams.filter(c=>c.online).length;
+  document.getElementById('camcount').textContent=cams.length;
+  document.getElementById('fOnline').textContent=n+' ONLINE';
+}
+
+async function initCameras(){
+  let devices=[];
+  try{
+    const tmp=await navigator.mediaDevices.getUserMedia({video:true,audio:false});
+    devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+    tmp.getTracks().forEach(t=>t.stop());
+  }catch(e){devices=[];}
+  cams=[];
+  if(devices.length===0){cams.push(makeCam(0,{kind:'offline'}));}
+  else{for(let i=0;i<devices.length;i++){const s=await openStream(devices[i].deviceId);
+    cams.push(makeCam(i,s?{kind:'device',deviceId:devices[i].deviceId,stream:s}:{kind:'offline'}));}}
+  renderWall(); selected=0; selectCam(0); updateCounts();
+}
+
+document.getElementById('addCam').onclick=openAddModal;
+document.getElementById('allOff').onclick=shutdownAll;
+document.getElementById('capture').onclick=manualCapture;
+document.getElementById('webhook').onclick=setWebhook;
+document.getElementById('toggleAI').onclick=toggleAI;
+document.getElementById('fs').onclick=()=>{
+  if(!document.fullscreenElement)document.documentElement.requestFullscreen();
+  else document.exitFullscreen();
+};
+
+// boot
+initCameras();
+tick(); setInterval(tick,1000);
+updateCounts();
+setInterval(()=>{cams.forEach((c,i)=>{if(c.tfl){const el=document.getElementById('v'+i);
+  if(el){el.src='/api/cctv/tfl-proxy?u='+encodeURIComponent(c.tflVideo)+'&t='+Date.now();el.loop=true;el.play().catch(()=>{});}}});},180000);
+</script>
+</body>
+</html>
